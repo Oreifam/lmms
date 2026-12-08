@@ -1,6 +1,6 @@
 ---
 name: build
-'on': [push, pull_request]
+'on': [push, pull_request, workflow_dispatch]
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -415,6 +415,7 @@ jobs:
             -G Ninja `
             --toolchain C:/vcpkg/scripts/buildsystems/vcpkg.cmake `
             -Werror=dev `
+            -Wno-error=non-target-directive `
             -DCMAKE_BUILD_TYPE=RelWithDebInfo `
             -DTARGET_UARCH=official `
             -DWANT_QT6=ON `
@@ -428,16 +429,61 @@ jobs:
             ${{ steps.cache-deps.outputs.cache-hit == 'true' && 'NO' || 'YES' }}
       - name: Build
         run: cmake --build build
+      - name: Check plugin exports
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command dumpbin -ErrorAction SilentlyContinue)) {
+            throw 'dumpbin is not on PATH'
+          }
+          if (-not (Test-Path 'build\plugins')) { throw 'build\plugins was not created' }
+          $dlls = @(Get-ChildItem -Path 'build\plugins' -Recurse -Filter *.dll)
+          if ($dlls.Count -eq 0) { throw 'No plugin DLLs were built' }
+          $checked = 0
+          $failed = @()
+          foreach ($dll in $dlls) {
+            # vstbase.dll exports a shared descriptor for Vestige and has no entry point of its own.
+            if ($dll.Name -eq 'vstbase.dll') { continue }
+            $out = & dumpbin /exports $dll.FullName | Out-String
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin failed for $($dll.FullName)" }
+            $hasDescriptor = $out -match '_plugin_descriptor'
+            $hasMain = $out -match '(?m)\blmms_plugin_main\b'
+            if ($hasDescriptor) {
+              $checked++
+              if (-not $hasMain) { $failed += $dll.FullName }
+            }
+          }
+          foreach ($required in @('vst3effect.dll', 'vst3instrument.dll')) {
+            $match = @($dlls | Where-Object { $_.Name -eq $required })
+            if ($match.Count -eq 0) { throw "Missing $required" }
+          }
+          if ($checked -lt 1) { throw 'No LMMS plugin DLL exported a plugin descriptor' }
+          if ($failed.Count -gt 0) {
+            throw ("Plugins missing lmms_plugin_main:`n" + ($failed -join "`n"))
+          }
+          Write-Host "Checked $checked plugin DLLs for lmms_plugin_main"
       - name: Run tests
         run: |
           cd build/tests
           ctest --output-on-failure -j2
       - name: Package
         run: cmake --build build --target package
+      - name: Hash installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installers = @(Get-ChildItem build\lmms-*.exe)
+          if ($installers.Count -eq 0) { throw 'No installer was produced' }
+          foreach ($installer in $installers) {
+            $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLower()
+            Write-Host "INSTALLER $($installer.Name) SHA256 $hash"
+          }
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
+          name: lmms-windows-x64-msvc
           archive: false
+          if-no-files-found: error
           path: build\lmms-*.exe
       - name: Trim ccache and print statistics
         run: |

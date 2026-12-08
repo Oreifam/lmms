@@ -24,6 +24,7 @@
 
 #include "Plugin.h"
 
+#include <QDebug>
 #include <QDomElement>
 #include <QLibrary>
 #include <QMessageBox>
@@ -205,12 +206,15 @@ Plugin * Plugin::instantiate(const QString& pluginName, Model * parent,
 	Plugin* inst;
 	if( pi.isNull() )
 	{
+		const auto reason = getPluginFactory()->errorString(pluginName);
+		qWarning().noquote() << QStringLiteral("Plugin \"%1\" was not found or could not be loaded. Reason: \"%2\". A dummy plugin will be used.")
+			.arg(pluginName, reason);
 		if (gui::getGUI() != nullptr)
 		{
 			QMessageBox::information( nullptr,
 				tr( "Plugin not found" ),
 				tr( "The plugin \"%1\" wasn't found or could not be loaded!\nReason: \"%2\"" ).
-						arg( pluginName ).arg( getPluginFactory()->errorString(pluginName) ),
+						arg( pluginName ).arg( reason ),
 				QMessageBox::Ok | QMessageBox::Default );
 		}
 		inst = new DummyPlugin();
@@ -222,11 +226,13 @@ Plugin * Plugin::instantiate(const QString& pluginName, Model * parent,
 		{
 			inst = instantiationHook(parent, data);
 			if(!inst) {
+				qWarning().noquote() << QStringLiteral("Plugin \"%1\" did not create an instance. A dummy plugin will be used.").arg(pluginName);
 				inst = new DummyPlugin();
 			}
 		}
 		else
 		{
+			qWarning().noquote() << QStringLiteral("Plugin \"%1\" does not export lmms_plugin_main. A dummy plugin will be used.").arg(pluginName);
 			if (gui::getGUI() != nullptr)
 			{
 				QMessageBox::information( nullptr,
