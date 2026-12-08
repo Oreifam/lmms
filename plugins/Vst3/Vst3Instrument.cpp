@@ -184,4 +184,16 @@ Vst3InstrumentView::Vst3InstrumentView(Instrument* instrument, QWidget* parent)
 }
 
 } // namespace gui
+
+extern "C"
+{
+
+// necessary for getting instance out of shared lib
+Q_DECL_EXPORT Plugin* lmms_plugin_main(Model* parent, void*)
+{
+	return new Vst3Instrument(static_cast<InstrumentTrack*>(parent));
+}
+
+}
+
 } // namespace lmms

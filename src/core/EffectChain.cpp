@@ -25,6 +25,7 @@
 
 #include "EffectChain.h"
 
+#include <QDebug>
 #include <QDomElement>
 #include <cassert>
 
@@ -103,6 +104,8 @@ void EffectChain::loadSettings( const QDomElement & _this )
 			}
 			else
 			{
+				qWarning().noquote() << QStringLiteral("Effect \"%1\" named in the project could not be created. A dummy effect will be used.")
+					.arg(name);
 				delete e;
 				e = new DummyEffect( parentModel(), effectData );
 			}

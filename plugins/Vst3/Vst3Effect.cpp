@@ -161,4 +161,16 @@ Vst3EffectDialog::Vst3EffectDialog(Vst3EffectControls* controls)
 }
 
 } // namespace gui
+
+extern "C"
+{
+
+// necessary for getting instance out of shared lib
+Q_DECL_EXPORT Plugin* lmms_plugin_main(Model* parent, void* data)
+{
+	return new Vst3Effect(parent, static_cast<const Plugin::Descriptor::SubPluginFeatures::Key*>(data));
+}
+
+}
+
 } // namespace lmms

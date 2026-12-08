@@ -27,6 +27,8 @@
 #include <cmath>
 #include <numbers>
 
+#include <QDebug>
+
 #include "DummyInstrument.h"
 #include "InstrumentTrack.h"
 #include "LmmsTypes.h"
@@ -76,6 +78,8 @@ Instrument *Instrument::instantiate(const QString &_plugin_name,
 	Plugin * p = Plugin::instantiateWithKey(_plugin_name, _instrument_track, key, keyFromDnd);
 	if(dynamic_cast<Instrument *>(p))
 		return dynamic_cast<Instrument *>(p);
+	qWarning().noquote() << QStringLiteral("Instrument \"%1\" named in the project could not be created. A dummy instrument will be used.")
+		.arg(_plugin_name);
 	delete p;
 	return( new DummyInstrument( _instrument_track ) );
 }
